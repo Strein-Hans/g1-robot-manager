@@ -1,0 +1,1567 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>G1 机器人 D435i 相机管理</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --text-dim: #8b949e;
+    --accent: #58a6ff;
+    --green: #3fb950;
+    --red: #f85149;
+    --yellow: #d2991d;
+    --radius: 8px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ---- 顶部导航条 ---- */
+  #topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    height: 48px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  #topbar h1 { font-size: 16px; font-weight: 600; letter-spacing: -0.3px; }
+  #topbar h1 span { color: var(--accent); }
+  #conn-indicator {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; padding: 4px 12px; border-radius: 20px;
+    font-weight: 500;
+  }
+  #conn-indicator.online { background: #1a3520; color: var(--green); }
+  #conn-indicator.offline { background: #351a1a; color: var(--red); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+  .dot.green { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .dot.red { background: var(--red); box-shadow: 0 0 6px var(--red); }
+
+  /* ---- 主布局 ---- */
+  #main {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ---- 左侧面板 ---- */
+  #sidebar {
+    width: 280px;
+    min-width: 280px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 12px;
+    gap: 12px;
+  }
+  .panel {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+  }
+  .panel h3 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+  }
+
+  /* 表单元素 */
+  label {
+    display: block;
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 3px;
+    margin-top: 8px;
+  }
+  label:first-of-type { margin-top: 0; }
+  input, select {
+    width: 100%;
+    padding: 7px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  .input-row { display: flex; gap: 8px; }
+  .input-row > * { flex: 1; }
+
+  /* 按钮 */
+  button {
+    padding: 7px 14px;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: #238636; color: #fff; width: 100%; margin-top: 8px; }
+  .btn-primary:hover:not(:disabled) { background: #2ea043; }
+  .btn-danger { background: #da3633; color: #fff; }
+  .btn-danger:hover:not(:disabled) { background: #f85149; }
+  .btn-accent { background: var(--accent); color: #000; }
+  .btn-accent:hover:not(:disabled) { background: #79c0ff; }
+  .btn-outline {
+    background: transparent; color: var(--text-dim);
+    border: 1px solid var(--border);
+  }
+  .btn-outline:hover:not(:disabled) { color: var(--text); border-color: var(--text-dim); }
+  .btn-sm { padding: 4px 10px; font-size: 12px; }
+  .btn-block { display: block; width: 100%; margin-top: 6px; }
+  .btn-row { display: flex; gap: 6px; margin-top: 8px; }
+  .btn-row button { flex: 1; }
+
+  /* ---- 右侧主内容 ---- */
+  #content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 12px;
+    gap: 8px;
+  }
+
+  /* 画面切换下拉框 */
+  #view-selector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #view-selector label {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-dim);
+    white-space: nowrap;
+  }
+  #view-selector select {
+    width: auto;
+    min-width: 130px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  /* 四路视频网格 */
+  #stream-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 8px;
+    flex: 1;
+    min-height: 0;
+  }
+  .stream-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+  .stream-card.active { border-color: var(--green); }
+  /* 隐藏非选中卡片 */
+  .stream-card.hidden { display: none; }
+  /* 单路铺满 */
+  #stream-grid.single-view {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr;
+  }
+  .stream-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 10px;
+    background: #0d1117;
+    font-size: 12px;
+    font-weight: 600;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .stream-badge {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 10px;
+    font-weight: 500;
+  }
+  .badge-rgb { background: #1a3520; color: var(--green); }
+  .badge-depth { background: #1a1a35; color: var(--accent); }
+  .badge-ir { background: #352a1a; color: var(--yellow); }
+  .stream-actions { display: flex; gap: 4px; }
+  .stream-actions button { padding: 2px 6px; font-size: 11px; }
+  .stream-view {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    position: relative;
+    min-height: 0;
+  }
+  .stream-view img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .stream-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-dim);
+    font-size: 13px;
+    gap: 4px;
+    pointer-events: none;
+  }
+  .stream-placeholder svg { opacity: 0.3; }
+
+  /* 状态栏 */
+  #status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 12px;
+    flex-shrink: 0;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  #status-bar > div { display: flex; align-items: center; gap: 16px; }
+  .stat { display: flex; align-items: center; gap: 4px; color: var(--text-dim); }
+  .stat strong { color: var(--text); }
+
+  /* 日志面板 */
+  #log-panel {
+    max-height: 120px;
+    min-height: 40px;
+    overflow-y: auto;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 6px 10px;
+    flex-shrink: 0;
+    font-family: 'Cascadia Code', 'Fira Code', monospace;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  #log-panel .log-line { padding: 1px 0; }
+  #log-panel .log-line.error { color: var(--red); }
+  #log-panel .log-line.success { color: var(--green); }
+  #log-panel .log-line.info { color: var(--accent); }
+
+  /* 消息通知 */
+  #toast {
+    position: fixed;
+    top: 60px;
+    right: 16px;
+    z-index: 1000;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .toast-msg {
+    padding: 10px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    animation: slideIn 0.25s ease-out;
+    max-width: 360px;
+  }
+  .toast-msg.success { background: #1a3520; border: 1px solid var(--green); color: var(--green); }
+  .toast-msg.error { background: #351a1a; border: 1px solid var(--red); color: var(--red); }
+  .toast-msg.info { background: #1a1a35; border: 1px solid var(--accent); color: var(--accent); }
+  @keyframes slideIn {
+    from { transform: translateX(100%); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+
+  /* 响应式: 小屏幕用单列 */
+  @media (max-width: 900px) {
+    #stream-grid { grid-template-columns: 1fr; }
+    #sidebar { width: 240px; min-width: 240px; }
+  }
+
+  /* 滚动条 */
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* ---- 内容标签页 ---- */
+  #content-tabs {
+    display: flex;
+    gap: 0;
+    flex-shrink: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .content-tab {
+    padding: 8px 18px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-dim);
+    cursor: pointer;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: var(--radius) var(--radius) 0 0;
+    background: transparent;
+    transition: all 0.15s;
+  }
+  .content-tab:hover { color: var(--text); background: var(--surface); }
+  .content-tab.active {
+    color: var(--text);
+    background: var(--surface);
+    border-color: var(--border);
+  }
+  .tab-panel { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+  .tab-panel.active { display: flex; }
+
+  /* ---- 运动控制面板 ---- */
+  #tab-motion {
+    padding: 10px;
+    gap: 10px;
+    overflow-y: auto;
+  }
+  .motion-section {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+  }
+  .motion-section h3 {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-dim);
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .motion-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(95px, 1fr));
+    gap: 6px;
+  }
+  .motion-grid button {
+    padding: 8px 6px;
+    font-size: 12px;
+    text-align: center;
+  }
+  .btn-mode { background: #1a2a3a; color: var(--accent); border: 1px solid #1a3a5a; }
+  .btn-mode:hover:not(:disabled) { background: #1a3a5a; }
+  .btn-mode-danger { background: #3a1a1a; color: var(--red); border: 1px solid #5a1a1a; }
+  .btn-mode-danger:hover:not(:disabled) { background: #5a1a2a; }
+  .btn-mode-safe { background: #1a3520; color: var(--green); border: 1px solid #1a5a2a; }
+  .btn-mode-safe:hover:not(:disabled) { background: #2a5530; }
+
+  .velocity-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .velocity-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .velocity-item label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    margin: 0;
+  }
+  .velocity-item input[type=range] {
+    width: 100%;
+    accent-color: var(--accent);
+  }
+  .velocity-item .val {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-family: monospace;
+    min-width: 45px;
+    text-align: center;
+  }
+  .motion-row {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    margin-top: 8px;
+  }
+  .motion-row > div { display: flex; flex-direction: column; gap: 3px; }
+  .motion-row label { margin-top: 0; }
+  .status-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 8px;
+  }
+  .status-item {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    text-align: center;
+  }
+  .status-item .label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; }
+  .status-item .value { font-size: 18px; font-weight: 700; color: var(--accent); margin-top: 2px; }
+  /* D-pad 方向键 */
+  #dpad-wrap {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+  }
+  #dpad {
+    display: grid;
+    grid-template-columns: 70px 70px 70px;
+    grid-template-rows: 70px 70px 70px;
+    gap: 4px;
+  }
+  #dpad button {
+    width: 70px;
+    height: 70px;
+    border-radius: 8px;
+    font-size: 20px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.1s;
+    user-select: none;
+  }
+  .dpad-dir { background: #1a2a3a; color: var(--accent); border: 1px solid #1a3a5a; }
+  .dpad-dir:hover:not(:disabled) { background: #1a3a5a; }
+  .dpad-dir:active:not(:disabled) { background: #58a6ff; color: #000; transform: scale(0.95); }
+  .dpad-stop { background: #3a1a1a; color: var(--red); border: 1px solid #5a1a1a; font-size: 12px; }
+  .dpad-turn { background: #1a3520; color: var(--green); border: 1px solid #1a5a2a; }
+  .dpad-empty { background: transparent; border: none; pointer-events: none; }
+  #dpad-info {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    justify-content: center;
+  }
+  #dpad-info .speed-badge {
+    font-size: 12px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  #dpad-info .speed-badge select {
+    width: auto;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  .key-hint {
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-top: 8px;
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+  }
+
+  /* FSM ID 颜色映射 */
+  .fsm-standby { color: var(--text-dim); }
+  .fsm-active { color: var(--green); }
+  .fsm-damping { color: var(--yellow); }
+  .fsm-danger { color: var(--red); }
+</style>
+</head>
+<body>
+
+<!-- ====== 顶部导航条 ====== -->
+<div id="topbar">
+  <h1>Unitree <span>G1</span> D435i 相机管理</h1>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <span id="conn-indicator" class="offline">
+      <span class="dot red"></span> 未连接
+    </span>
+    <div id="view-selector">
+      <select id="view-select" onchange="switchView(this.value)">
+        <option value="all">全部 (四路)</option>
+        <option value="color">RGB 彩色</option>
+        <option value="depth">深度图</option>
+        <option value="infra1">左红外</option>
+        <option value="infra2">右红外</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<!-- ====== 主体 ====== -->
+<div id="main">
+
+  <!-- 左侧控制面板 -->
+  <div id="sidebar">
+
+    <!-- 连接面板 -->
+    <div class="panel">
+      <h3>SSH 连接</h3>
+      <label>机器人 IP</label>
+      <input type="text" id="ssh-host" value="192.168.123.164" placeholder="192.168.123.164">
+      <div class="input-row">
+        <div>
+          <label>用户名</label>
+          <input type="text" id="ssh-user" value="unitree" placeholder="unitree">
+        </div>
+        <div>
+          <label>密码</label>
+          <input type="password" id="ssh-pass" value="123" placeholder="密码">
+        </div>
+      </div>
+      <button class="btn-primary" id="btn-connect" onclick="doConnect()">连接到机器人</button>
+      <button class="btn-outline btn-block btn-sm" id="btn-disconnect" onclick="doDisconnect()" disabled>断开连接</button>
+    </div>
+
+    <!-- 相机控制 -->
+    <div class="panel">
+      <h3>相机控制</h3>
+      <label>分辨率</label>
+      <select id="cam-resolution">
+        <option value="1280x720" selected>1280 × 720</option>
+        <option value="640x480">640 × 480</option>
+        <option value="848x480">848 × 480</option>
+        <option value="640x360">640 × 360</option>
+      </select>
+      <label>推流端口</label>
+      <input type="number" id="cam-port" value="8080" min="1024" max="65535">
+      <div class="btn-row">
+        <button class="btn-accent" id="btn-start-cam" onclick="doStartCamera()" disabled>启动相机</button>
+        <button class="btn-danger" id="btn-stop-cam" onclick="doStopCamera()" disabled>停止</button>
+      </div>
+      <button class="btn-outline btn-block btn-sm" id="btn-check-cam" onclick="doCheckCamera()" disabled>检查相机状态</button>
+    </div>
+
+    <!-- 代理配置 -->
+    <div class="panel">
+      <h3>代理 & 网络</h3>
+      <div class="input-row">
+        <div>
+          <label>代理 IP</label>
+          <input type="text" id="proxy-host" value="192.168.112.25" placeholder="192.168.112.25">
+        </div>
+        <div>
+          <label>端口</label>
+          <input type="number" id="proxy-port" value="7890" min="1" max="65535">
+        </div>
+      </div>
+      <button class="btn-outline btn-block btn-sm" id="btn-proxy" onclick="doConfigProxy()" disabled>配置代理</button>
+    </div>
+
+    <!-- 服务管理 -->
+    <div class="panel">
+      <h3>服务管理</h3>
+      <button class="btn-danger btn-block" id="btn-stop-service" onclick="doStopMasterService()" disabled>
+        停止 master_service
+      </button>
+      <button class="btn-outline btn-block btn-sm" id="btn-custom-cmd" onclick="doCustomCommand()" disabled>
+        执行自定义命令
+      </button>
+    </div>
+  </div>
+
+  <!-- 右侧内容区 -->
+  <div id="content">
+
+    <!-- 标签页切换 -->
+    <div id="content-tabs">
+      <div class="content-tab active" onclick="switchTab('camera')">相机画面</div>
+      <div class="content-tab" onclick="switchTab('motion')">运动控制</div>
+    </div>
+
+    <!-- ====== 相机画面标签页 ====== -->
+    <div id="tab-camera" class="tab-panel active">
+
+      <!-- 四路视频 -->
+      <div id="stream-grid">
+        <!-- Color -->
+        <div class="stream-card" id="card-color">
+          <div class="stream-header">
+            <span>RGB 彩色</span>
+            <div class="stream-actions">
+              <span class="stream-badge badge-rgb">color</span>
+              <button class="btn-outline btn-sm" onclick="snapshotStream('color')" title="截图">📷</button>
+              <button class="btn-outline btn-sm" onclick="fullscreenStream('color')" title="全屏">⛶</button>
+            </div>
+          </div>
+          <div class="stream-view">
+            <img id="stream-color" src="" alt="RGB" style="display:none">
+            <div class="stream-placeholder" id="ph-color">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <rect x="2" y="3" width="20" height="14" rx="2"/><circle cx="8" cy="6" r="1"/><path d="M2 15l4-3 3 2 5-5 4 3v2"/>
+              </svg>
+              <span>等待相机启动…</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Depth -->
+        <div class="stream-card" id="card-depth">
+          <div class="stream-header">
+            <span>深度图</span>
+            <div class="stream-actions">
+              <span class="stream-badge badge-depth">depth</span>
+              <button class="btn-outline btn-sm" onclick="snapshotStream('depth')" title="截图">📷</button>
+              <button class="btn-outline btn-sm" onclick="fullscreenStream('depth')" title="全屏">⛶</button>
+            </div>
+          </div>
+          <div class="stream-view">
+            <img id="stream-depth" src="" alt="Depth" style="display:none">
+            <div class="stream-placeholder" id="ph-depth">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <rect x="2" y="3" width="20" height="14" rx="2"/><circle cx="8" cy="6" r="1"/><path d="M2 15l4-3 3 2 5-5 4 3v2"/>
+              </svg>
+              <span>等待相机启动…</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Infra1 -->
+        <div class="stream-card" id="card-infra1">
+          <div class="stream-header">
+            <span>左红外</span>
+            <div class="stream-actions">
+              <span class="stream-badge badge-ir">infra1</span>
+              <button class="btn-outline btn-sm" onclick="snapshotStream('infra1')" title="截图">📷</button>
+              <button class="btn-outline btn-sm" onclick="fullscreenStream('infra1')" title="全屏">⛶</button>
+            </div>
+          </div>
+          <div class="stream-view">
+            <img id="stream-infra1" src="" alt="Infra1" style="display:none">
+            <div class="stream-placeholder" id="ph-infra1">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <rect x="2" y="3" width="20" height="14" rx="2"/><circle cx="8" cy="6" r="1"/><path d="M2 15l4-3 3 2 5-5 4 3v2"/>
+              </svg>
+              <span>等待相机启动…</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Infra2 -->
+        <div class="stream-card" id="card-infra2">
+          <div class="stream-header">
+            <span>右红外</span>
+            <div class="stream-actions">
+              <span class="stream-badge badge-ir">infra2</span>
+              <button class="btn-outline btn-sm" onclick="snapshotStream('infra2')" title="截图">📷</button>
+              <button class="btn-outline btn-sm" onclick="fullscreenStream('infra2')" title="全屏">⛶</button>
+            </div>
+          </div>
+          <div class="stream-view">
+            <img id="stream-infra2" src="" alt="Infra2" style="display:none">
+            <div class="stream-placeholder" id="ph-infra2">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <rect x="2" y="3" width="20" height="14" rx="2"/><circle cx="8" cy="6" r="1"/><path d="M2 15l4-3 3 2 5-5 4 3v2"/>
+              </svg>
+              <span>等待相机启动…</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 状态栏 -->
+      <div id="status-bar">
+        <div>
+          <span class="stat">FPS: <strong id="stat-fps">--</strong></span>
+          <span class="stat">分辨率: <strong id="stat-res">--</strong></span>
+          <span class="stat">主机: <strong id="stat-host">--</strong></span>
+        </div>
+        <div>
+          <span class="stat" id="stat-time" style="color:var(--text-dim)"></span>
+        </div>
+      </div>
+
+      <!-- 日志输出 -->
+      <div id="log-panel">
+        <div class="log-line info">等待连接机器人…</div>
+      </div>
+    </div>
+
+    <!-- ====== 运动控制标签页 ====== -->
+    <div id="tab-motion" class="tab-panel">
+
+      <!-- 模式切换 -->
+      <div class="motion-section">
+        <h3>模式切换</h3>
+        <div style="display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;">
+          <div>
+            <label>目标模式</label>
+            <select id="loco-fsm-id" style="padding:8px 10px;font-size:14px;min-width:200px;">
+              <option value="0">0: 零力矩 (无平衡控制)</option>
+              <option value="1">1: 阻尼 (无平衡控制)</option>
+              <option value="2">2: 位控下蹲 (无平衡控制)</option>
+              <option value="3">3: 位控落座 (无平衡控制)</option>
+              <option value="4">4: 锁定站立 (无平衡控制)</option>
+              <option value="500">500: 常规运控</option>
+              <option value="501">501: 运控-3DoF腰</option>
+              <option value="702">702: 躺起</option>
+              <option value="706">706: 平衡下蹲/蹲起</option>
+              <option value="801">801: 走跑运控</option>
+              <option value="802">802: 走跑运控(新版)</option>
+            </select>
+          </div>
+          <button class="btn-accent" onclick="locoCmd('SetFsmId')" style="padding:10px 24px;font-size:14px;">切换模式</button>
+        </div>
+      </div>
+
+      <!-- 手臂动作 -->
+      <div class="motion-section">
+        <h3>手臂动作</h3>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          <span class="stream-badge badge-depth" id="arm-status-badge" style="font-size:11px;">就绪</span>
+          <button class="btn-outline btn-sm" onclick="armStop()">停止示教动作</button>
+          <button class="btn-outline btn-sm" onclick="armReload()">刷新列表</button>
+          <button class="btn-outline btn-sm" onclick="armRecover()" style="color:var(--yellow);border-color:var(--yellow);">恢复初始位姿 (99)</button>
+        </div>
+        <div class="motion-grid" id="arm-preset-grid"></div>
+        <div id="arm-custom-section" style="display:none;">
+          <h4 style="font-size:11px;color:var(--text-dim);margin:10px 0 6px;padding-top:8px;border-top:1px solid var(--border);">示教动作 (非阻塞)</h4>
+          <div class="motion-grid" id="arm-custom-grid"></div>
+        </div>
+      </div>
+
+      <!-- 方向控制 (D-Pad) -->
+      <div class="motion-section">
+        <h3>方向控制</h3>
+        <div id="dpad-wrap">
+          <div id="dpad">
+            <button class="dpad-dir" onclick="doMove(0.3,0,0)" title="前进 (W)">&#9650;</button>
+            <button class="dpad-dir" onclick="doMove(0.3,0.3,0)" title="右前">&#9711;</button>
+            <button class="dpad-turn" onclick="doMove(0,0,0.5)" title="右转 (D)">&#8634;</button>
+
+            <button class="dpad-dir" onclick="doMove(0,0.3,0)" title="左移 (A)">&#9664;</button>
+            <button class="dpad-stop" onclick="stopMove()">STOP</button>
+            <button class="dpad-dir" onclick="doMove(0,-0.3,0)" title="右移 (D 长按)">&#9654;</button>
+
+            <button class="dpad-turn" onclick="doMove(0,0,-0.5)" title="左转 (A)">&#8635;</button>
+            <button class="dpad-dir" onclick="doMove(-0.3,0.3,0)" title="左后">&#9710;</button>
+            <button class="dpad-dir" onclick="doMove(-0.3,0,0)" title="后退 (S)">&#9660;</button>
+          </div>
+          <div id="dpad-info">
+            <div class="speed-badge">步速:
+              <select id="move-speed" onchange="this.blur()">
+                <option value="0.15">慢 (0.15 m/s)</option>
+                <option value="0.3" selected>中 (0.3 m/s)</option>
+                <option value="0.6">快 (0.6 m/s)</option>
+                <option value="1.0">极快 (1.0 m/s)</option>
+              </select>
+            </div>
+            <div class="motion-toggle">
+              <input type="checkbox" id="loco-switch-move-mode" checked onchange="locoCmd('SwitchMoveMode')">
+              <label for="loco-switch-move-mode">持续移动模式</label>
+            </div>
+            <div class="motion-toggle">
+              <input type="checkbox" id="loco-continuous-gait" onchange="locoCmd('ContinuousGait')">
+              <label for="loco-continuous-gait">持续步态</label>
+            </div>
+            <div>
+              <label style="font-size:11px;color:var(--text-dim)">速度模式</label>
+              <select id="loco-speed-mode" onchange="locoCmd('SetSpeedMode')" style="width:auto;padding:4px 6px;font-size:11px;">
+                <option value="0">1.0 m/s</option>
+                <option value="1">2.0 m/s</option>
+                <option value="2">2.7 m/s</option>
+                <option value="3">3.0 m/s</option>
+              </select>
+            </div>
+            <div class="key-hint">键盘: W/S 前后 | A/D 左右移 | Q/E 左右转 | 空格 停止<br>松开按键即停止(非持续模式)</div>
+          </div>
+        </div>
+        <!-- 精确滑块 -->
+        <div class="velocity-row" style="margin-top:10px;">
+          <div class="velocity-item">
+            <label>vx</label>
+            <input type="range" id="loco-vx" min="-1.5" max="1.5" step="0.05" value="0" oninput="updateVelLabel(this)">
+            <span class="val" id="val-vx">0.00</span>
+          </div>
+          <div class="velocity-item">
+            <label>vy</label>
+            <input type="range" id="loco-vy" min="-1.0" max="1.0" step="0.05" value="0" oninput="updateVelLabel(this)">
+            <span class="val" id="val-vy">0.00</span>
+          </div>
+          <div class="velocity-item">
+            <label>vyaw</label>
+            <input type="range" id="loco-vyaw" min="-1.5" max="1.5" step="0.05" value="0" oninput="updateVelLabel(this)">
+            <span class="val" id="val-vyaw">0.00</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 专家控制 -->
+      <div class="motion-section">
+        <h3>专家控制: SetVelocity</h3>
+        <div class="motion-row">
+          <div>
+            <label>速度 vx</label>
+            <input type="number" id="exp-vx" value="0" step="0.05" style="width:80px">
+          </div>
+          <div>
+            <label>速度 vy</label>
+            <input type="number" id="exp-vy" value="0" step="0.05" style="width:80px">
+          </div>
+          <div>
+            <label>旋转 omega</label>
+            <input type="number" id="exp-omega" value="0" step="0.05" style="width:80px">
+          </div>
+          <div>
+            <label>持续时间 (秒)</label>
+            <input type="number" id="exp-duration" value="1.0" step="0.1" min="0.1" style="width:80px">
+          </div>
+          <button class="btn-accent" onclick="locoCmd('SetVelocity')">发送速度指令</button>
+        </div>
+      </div>
+
+      <!-- 上肢动作 -->
+      <div class="motion-section">
+        <h3>上肢动作 (需锁定站立/运控模式)</h3>
+        <div class="btn-row">
+          <button class="btn-mode" onclick="locoCmd('ShakeHand')">握手 (开始)</button>
+          <button class="btn-mode" onclick="locoCmd('WaveHand')">挥手</button>
+          <button class="btn-mode" onclick="locoCmd('WaveHandTurn')">挥手+转身</button>
+        </div>
+      </div>
+
+      <!-- 实时状态 -->
+      <div class="motion-section">
+        <h3>实时状态 <button class="btn-outline btn-sm" onclick="refreshLocoStatus()" style="margin-left:8px;">刷新</button></h3>
+        <div id="loco-warning" style="display:none;background:#3a2a1a;border:1px solid var(--yellow);border-radius:6px;padding:10px 12px;margin-bottom:10px;font-size:13px;color:var(--yellow);">
+          机器人电机未上电，内置运控未激活 (FSM ID=65535)。请确保机器人电源开启、电机上电后再操作。
+        </div>
+        <div class="status-grid">
+          <div class="status-item">
+            <div class="label">FSM Mode ID</div>
+            <div class="value" id="st-fsm-id">--</div>
+            <div class="label" id="st-fsm-label" style="margin-top:4px;"></div>
+          </div>
+          <div class="status-item">
+            <div class="label">FSM Mode</div>
+            <div class="value" id="st-fsm-mode">--</div>
+            <div class="label" id="st-fsm-mode-label" style="margin-top:4px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- 消息弹窗容器 -->
+<div id="toast"></div>
+
+<!-- 全屏模态框 -->
+<div id="fullscreen-modal" style="display:none; position:fixed; inset:0; z-index:999; background:#000; flex-direction:column;">
+  <div style="display:flex; justify-content:flex-end; padding:12px; gap:8px;">
+    <button class="btn-outline btn-sm" onclick="closeFullscreen()" style="color:#fff;border-color:#555">关闭 (Esc)</button>
+  </div>
+  <div style="flex:1; display:flex; align-items:center; justify-content:center; min-height:0;">
+    <img id="fullscreen-img" src="" style="width:100%;height:100%;object-fit:contain;">
+  </div>
+</div>
+
+<script>
+// ===================== 全局状态 =====================
+let connected = false;
+let cameraActive = false;
+let streamTimers = {};
+
+// ===================== 工具函数 =====================
+
+async function api(url, options = {}) {
+  try {
+    const resp = await fetch(url, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options,
+    });
+    return await resp.json();
+  } catch (e) {
+    return { success: false, error: `网络错误: ${e.message}` };
+  }
+}
+
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast-msg ${type}`;
+  el.textContent = msg;
+  document.getElementById('toast').appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s'; }, 2500);
+  setTimeout(() => el.remove(), 2800);
+}
+
+function log(msg, type = 'info') {
+  const panel = document.getElementById('log-panel');
+  const el = document.createElement('div');
+  el.className = `log-line ${type}`;
+  const now = new Date().toLocaleTimeString();
+  el.textContent = `[${now}] ${msg}`;
+  panel.appendChild(el);
+  panel.scrollTop = panel.scrollHeight;
+  // 保留最近 200 条
+  while (panel.children.length > 200) panel.firstChild.remove();
+}
+
+function updateConnectionUI(ok) {
+  connected = ok;
+  const indicator = document.getElementById('conn-indicator');
+  indicator.className = ok ? 'online' : 'offline';
+  indicator.innerHTML = ok
+    ? '<span class="dot green"></span> 已连接'
+    : '<span class="dot red"></span> 未连接';
+
+  // 按钮状态
+  document.getElementById('btn-connect').disabled = ok;
+  document.getElementById('btn-disconnect').disabled = !ok;
+  document.getElementById('btn-start-cam').disabled = !ok;
+  document.getElementById('btn-stop-cam').disabled = !ok;
+  document.getElementById('btn-check-cam').disabled = !ok;
+  document.getElementById('btn-proxy').disabled = !ok;
+  document.getElementById('btn-stop-service').disabled = !ok;
+  document.getElementById('btn-custom-cmd').disabled = !ok;
+
+  document.getElementById('stat-host').textContent = ok ? document.getElementById('ssh-host').value : '--';
+}
+
+function updateStreamUI(active) {
+  cameraActive = active;
+  const streams = ['color', 'depth', 'infra1', 'infra2'];
+  streams.forEach(name => {
+    const img = document.getElementById(`stream-${name}`);
+    const ph = document.getElementById(`ph-${name}`);
+    const card = document.getElementById(`card-${name}`);
+    if (active) {
+      card.classList.add('active');
+      ph.style.display = 'none';
+      img.style.display = 'block';
+      // 加上随机参数避免缓存
+      img.src = `/api/stream/${name}?t=${Date.now()}`;
+    } else {
+      card.classList.remove('active');
+      img.style.display = 'none';
+      img.src = '';
+      ph.style.display = 'flex';
+    }
+  });
+}
+
+// ===================== 连接管理 =====================
+
+async function doConnect() {
+  const host = document.getElementById('ssh-host').value.trim();
+  const username = document.getElementById('ssh-user').value.trim();
+  const password = document.getElementById('ssh-pass').value;
+
+  if (!host || !username) {
+    toast('请填写 IP 和用户名', 'error');
+    return;
+  }
+
+  log(`正在连接 ${username}@${host}…`, 'info');
+  const result = await api('/api/connect', {
+    method: 'POST',
+    body: JSON.stringify({ host, username, password }),
+  });
+
+  if (result.success) {
+    updateConnectionUI(true);
+    log(`已连接到 ${host} - ${result.system_info?.split('\n')[0] || ''}`, 'success');
+    if (result.realsense === 'connected') {
+      log('✓ 检测到 Intel RealSense D435i 设备', 'success');
+    }
+    toast('连接成功', 'success');
+
+    // 自动查询状态
+    refreshStatus();
+  } else {
+    updateConnectionUI(false);
+    log(`连接失败: ${result.error}`, 'error');
+    toast(`连接失败: ${result.error}`, 'error');
+  }
+}
+
+async function doDisconnect() {
+  // 先停流
+  updateStreamUI(false);
+
+  const result = await api('/api/disconnect', { method: 'POST' });
+  updateConnectionUI(false);
+  log('已断开连接', 'info');
+  toast('已断开连接', 'info');
+  document.getElementById('stat-fps').textContent = '--';
+  document.getElementById('stat-res').textContent = '--';
+  document.getElementById('stat-host').textContent = '--';
+}
+
+// ===================== 相机控制 =====================
+
+async function doCheckCamera() {
+  log('检查相机状态…', 'info');
+  const result = await api('/api/camera/check', { method: 'POST' });
+  if (result.success) {
+    log(result.stdout || '相机检查完成', 'success');
+    if (result.stdout?.includes('RealSense')) {
+      toast('相机已连接', 'success');
+    } else {
+      toast('未检测到相机设备', 'info');
+    }
+  } else {
+    log(`检查失败: ${result.error}`, 'error');
+    toast(`检查失败: ${result.error}`, 'error');
+  }
+}
+
+async function doStartCamera() {
+  const resVal = document.getElementById('cam-resolution').value;
+  const [width, height] = resVal.split('x').map(Number);
+  const port = parseInt(document.getElementById('cam-port').value) || 8080;
+
+  log(`正在启动相机 ${width}x${height} @ :${port}…`, 'info');
+
+  const result = await api('/api/camera/start', {
+    method: 'POST',
+    body: JSON.stringify({ width, height, port }),
+  });
+
+  if (result.success) {
+    updateStreamUI(true);
+    log(result.message, 'success');
+    toast(result.message, 'success');
+    document.getElementById('stat-res').textContent = `${width}×${height}`;
+    document.getElementById('stat-fps').textContent = '30';
+    // 定期更新状态
+    startStatusPolling();
+  } else {
+    log(`启动失败: ${result.error}`, 'error');
+    toast(`启动失败: ${result.error}`, 'error');
+  }
+}
+
+async function doStopCamera() {
+  log('正在停止相机…', 'info');
+  const result = await api('/api/camera/stop', { method: 'POST' });
+  updateStreamUI(false);
+  log(result.message || '相机已停止', 'info');
+  toast(result.message || '相机已停止', 'info');
+  document.getElementById('stat-fps').textContent = '--';
+  document.getElementById('stat-res').textContent = '--';
+  stopStatusPolling();
+}
+
+function startStatusPolling() {
+  stopStatusPolling();
+  streamTimers.status = setInterval(refreshStatus, 5000);
+}
+
+function stopStatusPolling() {
+  if (streamTimers.status) {
+    clearInterval(streamTimers.status);
+    streamTimers.status = null;
+  }
+}
+
+async function refreshStatus() {
+  if (!connected) return;
+  try {
+    const result = await api('/api/status');
+    if (!result.connected) {
+      updateConnectionUI(false);
+      return;
+    }
+    // 解析 raw_status 更新 UI
+    if (result.camera_active !== undefined && result.camera_active !== cameraActive) {
+      updateStreamUI(result.camera_active);
+    }
+  } catch (e) { /* ignore */ }
+}
+
+// ===================== 代理配置 =====================
+
+async function doConfigProxy() {
+  const host = document.getElementById('proxy-host').value.trim();
+  const port = parseInt(document.getElementById('proxy-port').value) || 7890;
+  log(`正在配置代理 ${host}:${port}…`, 'info');
+
+  const result = await api('/api/proxy/config', {
+    method: 'POST',
+    body: JSON.stringify({ host, port }),
+  });
+
+  if (result.success) {
+    log(`代理配置完成: ${result.stdout || ''}`, 'success');
+    toast('代理已配置', 'success');
+  } else {
+    log(`代理配置失败: ${result.error || result.stderr}`, 'error');
+    toast('代理配置失败', 'error');
+  }
+}
+
+// ===================== 服务管理 =====================
+
+async function doStopMasterService() {
+  if (!confirm('确定要停止并禁用 master_service 吗？这将释放 D435i 相机占用。')) return;
+  log('正在停止 master_service…', 'info');
+
+  const result = await api('/api/service/master/stop', { method: 'POST' });
+  if (result.success) {
+    log(result.message, 'success');
+    toast(result.message, 'success');
+  } else {
+    log(`操作失败: ${result.error}`, 'error');
+    toast(`操作失败: ${result.error}`, 'error');
+  }
+}
+
+// ===================== 自定义命令 =====================
+
+async function doCustomCommand() {
+  const cmd = prompt('请输入要在机器人上执行的命令:');
+  if (!cmd) return;
+  log(`执行: ${cmd}`, 'info');
+
+  const result = await api('/api/exec', {
+    method: 'POST',
+    body: JSON.stringify({ command: cmd, timeout: 20 }),
+  });
+
+  if (result.success) {
+    const output = result.stdout || '(无输出)';
+    log(`结果: ${output.slice(0, 300)}`, 'success');
+    toast('命令执行完成', 'success');
+  } else {
+    log(`执行失败: ${result.error}`, 'error');
+    toast(`执行失败: ${result.error}`, 'error');
+  }
+}
+
+// ===================== 画面切换 =====================
+
+function switchView(value) {
+  const grid = document.getElementById('stream-grid');
+  const cards = document.querySelectorAll('.stream-card');
+  if (value === 'all') {
+    grid.classList.remove('single-view');
+    cards.forEach(c => c.classList.remove('hidden'));
+    log('切换到全部画面 (四路)', 'info');
+  } else {
+    grid.classList.add('single-view');
+    cards.forEach(c => {
+      if (c.id === `card-${value}`) {
+        c.classList.remove('hidden');
+      } else {
+        c.classList.add('hidden');
+      }
+    });
+    const labels = { color: 'RGB 彩色', depth: '深度图', infra1: '左红外', infra2: '右红外' };
+    log(`切换到单路画面: ${labels[value] || value}`, 'info');
+  }
+}
+
+// ===================== 标签页切换 =====================
+
+function switchTab(tab) {
+  document.querySelectorAll('.content-tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelector(`.content-tab[onclick="switchTab('${tab}')"]`)?.classList.add('active');
+  document.getElementById(`tab-${tab}`)?.classList.add('active');
+}
+
+// ===================== 运动控制 =====================
+
+let locoStatusTimer = null;
+
+async function locoCmd(command) {
+  if (!connected) { toast('请先连接机器人', 'error'); return; }
+  const params = {};
+  switch (command) {
+    case 'Move':
+      params.vx = parseFloat(document.getElementById('loco-vx').value);
+      params.vy = parseFloat(document.getElementById('loco-vy').value);
+      params.vyaw = parseFloat(document.getElementById('loco-vyaw').value);
+      params.continuous = document.getElementById('loco-switch-move-mode').checked;
+      break;
+    case 'SetVelocity':
+      params.vx = parseFloat(document.getElementById('exp-vx').value);
+      params.vy = parseFloat(document.getElementById('exp-vy').value);
+      params.omega = parseFloat(document.getElementById('exp-omega').value);
+      params.duration = parseFloat(document.getElementById('exp-duration').value);
+      break;
+    case 'SetFsmId':
+      params.fsm_id = parseInt(document.getElementById('loco-fsm-id').value);
+      break;
+    case 'ContinuousGait':
+      params.flag = document.getElementById('loco-continuous-gait').checked;
+      break;
+    case 'SwitchMoveMode':
+      params.flag = document.getElementById('loco-switch-move-mode').checked;
+      break;
+    case 'SetSpeedMode':
+      params.speed_mode = parseInt(document.getElementById('loco-speed-mode').value);
+      break;
+  }
+
+  log(`运动控制: ${command} ${JSON.stringify(params)}`, 'info');
+  const result = await api('/api/loco', {
+    method: 'POST',
+    body: JSON.stringify({ command, params }),
+  });
+
+  if (result.success) {
+    const out = result.stdout || '';
+    log(`结果: ${out.slice(0, 200)}`, 'success');
+    toast(`${command} 执行成功`, 'success');
+    if (command !== 'GetFsmId' && !command.startsWith('Get')) {
+      setTimeout(refreshLocoStatus, 1500);
+    }
+  } else {
+    log(`失败: ${result.error || result.stderr}`, 'error');
+    toast(`${command} 执行失败`, 'error');
+  }
+}
+
+function updateVelLabel(slider) {
+  const id = slider.id.replace('loco-', '');
+  const val = parseFloat(slider.value);
+  document.getElementById(`val-${id}`).textContent = val.toFixed(2);
+}
+
+// ===================== 方向移动控制 =====================
+
+function getMoveSpeed() {
+  return parseFloat(document.getElementById('move-speed').value) || 0.3;
+}
+
+async function doMove(vx, vy, vyaw) {
+  const speed = getMoveSpeed();
+  const useContinuous = document.getElementById('loco-switch-move-mode').checked;
+  // 缩放速度
+  const svx = parseFloat((vx * speed / 0.3).toFixed(2));
+  const svy = parseFloat((vy * speed / 0.3).toFixed(2));
+  await locoCmdDirect('Move', { vx: svx, vy: svy, vyaw: vyaw, continuous: useContinuous });
+}
+
+async function stopMove() {
+  await locoCmdDirect('StopMove', {});
+}
+
+async function locoCmdDirect(command, params) {
+  if (!connected) { toast('请先连接机器人', 'error'); return; }
+  await api('/api/loco', {
+    method: 'POST',
+    body: JSON.stringify({ command, params }),
+  });
+}
+
+// ===================== 键盘控制 =====================
+
+let keysDown = {};
+let kbMoveTimer = null;
+
+function kbMove() {
+  const speed = getMoveSpeed();
+  const useContinuous = document.getElementById('loco-switch-move-mode').checked;
+  let vx = 0, vy = 0, vyaw = 0;
+  if (keysDown['KeyW'] || keysDown['ArrowUp'])    vx = speed;
+  if (keysDown['KeyS'] || keysDown['ArrowDown'])  vx = -speed;
+  if (keysDown['KeyA'])                           vy = speed;
+  if (keysDown['KeyD'])                           vy = -speed;
+  if (keysDown['KeyQ'] || keysDown['ArrowLeft'])  vyaw = 0.5;
+  if (keysDown['KeyE'] || keysDown['ArrowRight']) vyaw = -0.5;
+  if (vx !== 0 || vy !== 0 || vyaw !== 0) {
+    locoCmdDirect('Move', { vx, vy, vyaw, continuous: useContinuous });
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
+  if (e.code === 'Space') { e.preventDefault(); stopMove(); return; }
+  if (!['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) return;
+  e.preventDefault();
+  if (!keysDown[e.code]) {
+    keysDown[e.code] = true;
+    kbMove();
+    if (!document.getElementById('loco-switch-move-mode').checked) {
+      if (!kbMoveTimer) kbMoveTimer = setInterval(() => {
+        if (Object.keys(keysDown).some(k => keysDown[k])) kbMove();
+      }, 800);
+    }
+  }
+});
+
+document.addEventListener('keyup', e => {
+  if (!['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) return;
+  keysDown[e.code] = false;
+  if (!Object.values(keysDown).some(v => v)) {
+    if (kbMoveTimer) { clearInterval(kbMoveTimer); kbMoveTimer = null; }
+    if (!document.getElementById('loco-switch-move-mode').checked) stopMove();
+  }
+});
+
+const FSM_LABELS = {
+  0: '零力矩', 1: '阻尼', 2: '位控下蹲', 3: '位控落座', 4: '锁定站立',
+  500: '常规运控', 501: '运控-3DoF腰', 702: '躺起', 706: '平衡下蹲/蹲起', 801: '走跑运控',
+  802: '走跑运控', 65535: '未初始化(电机未上电)'
+};
+
+async function refreshLocoStatus() {
+  if (!connected) return;
+  try {
+    const resp = await fetch('/api/loco/status');
+    const data = await resp.json();
+    if (!data.connected) return;
+    const fsmId = data.fsm_id >= 0 ? data.fsm_id : '--';
+    const fsmMode = data.fsm_mode >= 0 ? data.fsm_mode : '--';
+
+    document.getElementById('st-fsm-id').textContent = fsmId;
+    document.getElementById('st-fsm-mode').textContent = fsmMode;
+
+    // FSM ID 标签
+    const labelEl = document.getElementById('st-fsm-label');
+    labelEl.textContent = FSM_LABELS[fsmId] || '';
+
+    // FSM Mode 标签
+    const modeLabelEl = document.getElementById('st-fsm-mode-label');
+    modeLabelEl.textContent = fsmMode === 0 ? '静态(可切换模式)' : fsmMode === 1 ? '动态(限制切换)' : '';
+
+    // 颜色
+    const fsmEl = document.getElementById('st-fsm-id');
+    fsmEl.className = 'value';
+    if (fsmId === 500 || fsmId === 501 || fsmId === 801) {
+      fsmEl.classList.add('fsm-active');
+    } else if (fsmId === 0 || fsmId === 1) {
+      fsmEl.classList.add('fsm-damping');
+    } else if (fsmId === 65535) {
+      fsmEl.style.color = 'var(--red)';
+    } else if (fsmId > 1) {
+      fsmEl.classList.add('fsm-standby');
+    }
+
+    // 显示/隐藏警告
+    const warning = document.getElementById('loco-warning');
+    warning.style.display = (fsmId === 65535) ? 'block' : 'none';
+  } catch (e) { /* ignore */ }
+}
+
+function startLocoStatusPolling() {
+  stopLocoStatusPolling();
+  locoStatusTimer = setInterval(refreshLocoStatus, 3000);
+}
+
+function stopLocoStatusPolling() {
+  if (locoStatusTimer) { clearInterval(locoStatusTimer); locoStatusTimer = null; }
+}
+
+// 连接后自动开始轮询
+const origUpdateConnUI = updateConnectionUI;
+updateConnectionUI = function(ok) {
+  origUpdateConnUI(ok);
+  if (ok) { startLocoStatusPolling(); refreshLocoStatus(); }
+  else { stopLocoStatusPolling(); }
+};
+
+// ===================== 手臂动作 =====================
+
+let armPresetActions = [];
+let armCustomActions = [];
+
+const ARM_DEFAULT = [
+  {id:99,name:'恢复初始位姿',cls:'btn-mode-safe'},
+  {id:1,name:'转体挥手',cls:'btn-mode',fsm:[500,501]},
+  {id:11,name:'双手飞吻',cls:'btn-mode'},{id:12,name:'左手飞吻',cls:'btn-mode'},
+  {id:13,name:'右手飞吻',cls:'btn-mode'},{id:15,name:'双手平举',cls:'btn-mode-safe'},
+  {id:17,name:'鼓掌',cls:'btn-mode'},{id:18,name:'击掌',cls:'btn-mode'},
+  {id:19,name:'拥抱',cls:'btn-mode'},{id:20,name:'双手比心',cls:'btn-mode',mode:[5,6]},
+  {id:21,name:'右手比心',cls:'btn-mode',mode:[5,6]},{id:22,name:'双手打X',cls:'btn-mode'},
+  {id:23,name:'右手平举',cls:'btn-mode'},{id:24,name:'动感光波',cls:'btn-mode'},
+  {id:25,name:'胸前挥手',cls:'btn-mode'},{id:26,name:'高举挥手',cls:'btn-mode'},
+  {id:27,name:'握手',cls:'btn-mode'},{id:28,name:'左拳击',cls:'btn-mode',mode:[5,6]},
+  {id:29,name:'右拳击',cls:'btn-mode',mode:[5,6]},{id:30,name:'双拳击',cls:'btn-mode',mode:[5,6]},
+  {id:33,name:'右手抚胸',cls:'btn-mode'},{id:34,name:'双手右偏平举',cls:'btn-mode'},
+  {id:36,name:'前推',cls:'btn-mode',mode:[5,6]},
+];
+
+async function armReload() {
+  if (!connected) { armPresetActions = ARM_DEFAULT; armCustomActions = []; buildArmGrids(); return; }
+  try {
+    const resp = await fetch('/api/arm/actions');
+    const data = await resp.json();
+    armPresetActions = data.preset || ARM_DEFAULT;
+    armCustomActions = data.custom || [];
+  } catch(e) {
+    armPresetActions = ARM_DEFAULT;
+    armCustomActions = [];
+  }
+  buildArmGrids();
+  log(`手臂动作列表已刷新: ${armPresetActions.length} 预设 + ${armCustomActions.length} 示教`, 'info');
+}
+
+function buildArmGrids() {
+  // 预设动作
+  document.getElementById('arm-preset-grid').innerHTML = armPresetActions.map(a => {
+    const title = [a.fsm ? `FSM:${a.fsm.join(',')}` : '', a.mode ? `mode:${a.mode.join(',')}` : ''].filter(Boolean).join(' | ');
+    const cls = a.cls || (a.id === 99 ? 'btn-mode-safe' : 'btn-mode');
+    return `<button class="${cls}" onclick="armExecute(${a.id})" title="${title}">${a.name}<br><small style="font-size:10px;opacity:0.6">ID ${a.id}</small></button>`;
+  }).join('');
+
+  // 示教动作
+  const customSection = document.getElementById('arm-custom-section');
+  const customGrid = document.getElementById('arm-custom-grid');
+  if (armCustomActions.length > 0) {
+    customSection.style.display = 'block';
+    customGrid.innerHTML = armCustomActions.map(a =>
+      `<button class="btn-mode" onclick="armExecuteCustom('${a.name.replace(/'/g,"\\'")}')">${a.name}<br><small style="font-size:10px;opacity:0.6">${a.time.toFixed(1)}s</small></button>`
+    ).join('');
+  } else {
+    customSection.style.display = 'none';
+  }
+}
+
+// 初始加载
+armPresetActions = ARM_DEFAULT;
+buildArmGrids();
+
+async function armExecute(id) {
+  if (!connected) { toast('请先连接机器人', 'error'); return; }
+  const action = armPresetActions.find(a => a.id === id);
+  const label = action ? `${action.name} (ID ${id})` : `ID ${id}`;
+  log(`手臂动作: ${label}`, 'info');
+  setArmStatus('执行中...', 'badge-ir');
+  const result = await api('/api/arm/execute', { method: 'POST', body: JSON.stringify({ id }) });
+  handleArmResult(result, label);
+}
+
+async function armExecuteCustom(name) {
+  if (!connected) { toast('请先连接机器人', 'error'); return; }
+  log(`示教动作: ${name}`, 'info');
+  setArmStatus('示教中...', 'badge-ir');
+  const result = await api('/api/arm/execute', { method: 'POST', body: JSON.stringify({ name }) });
+  handleArmResult(result, name);
+}
+
+function handleArmResult(result, label) {
+  if (result.success) {
+    const out = result.stdout || '';
+    if (out.includes('Failed') || out.includes('error') || out.includes('ERR')) {
+      log(`动作失败: ${out.slice(0, 200)}`, 'error');
+      toast(`${label} 执行失败`, 'error');
+      setArmStatus('失败', 'badge-ir');
+    } else {
+      log(`动作完成: ${label}`, 'success');
+      setArmStatus('就绪', 'badge-rgb');
+    }
+  } else {
+    log(`动作失败: ${result.error}`, 'error');
+    toast(`${label} 失败`, 'error');
+    setArmStatus('失败', 'badge-ir');
+  }
+}
+
+function setArmStatus(text, cls) {
+  document.getElementById('arm-status-badge').textContent = text;
+  document.getElementById('arm-status-badge').className = 'stream-badge ' + cls;
+}
+
+async function armStop() {
+  if (!connected) return;
+  log('停止示教动作', 'info');
+  await api('/api/arm/stop', { method: 'POST' });
+  setArmStatus('就绪', 'badge-depth');
+}
+
+async function armRecover() {
+  await armExecute(99);
+}
+
+// ===================== 截图 & 全屏 =====================
+
+function snapshotStream(name) {
+  const a = document.createElement('a');
+  a.href = `/api/snapshot/${name}`;
+  a.download = `d435i_${name}_${Date.now()}.jpg`;
+  a.click();
+  toast(`${name} 截图已下载`, 'info');
+}
+
+function fullscreenStream(name) {
+  const modal = document.getElementById('fullscreen-modal');
+  const img = document.getElementById('fullscreen-img');
+  img.src = `/api/stream/${name}?t=${Date.now()}`;
+  modal.style.display = 'flex';
+  modal.dataset.stream = name;
+  document.addEventListener('keydown', onFullscreenKey);
+}
+
+function closeFullscreen() {
+  document.getElementById('fullscreen-modal').style.display = 'none';
+  document.getElementById('fullscreen-img').src = '';
+  document.removeEventListener('keydown', onFullscreenKey);
+}
+
+function onFullscreenKey(e) {
+  if (e.key === 'Escape') closeFullscreen();
+}
+
+// ===================== 时钟更新 =====================
+
+function updateClock() {
+  document.getElementById('stat-time').textContent = new Date().toLocaleString('zh-CN');
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ===================== 状态轮询 =====================
+setInterval(async () => {
+  if (!connected || !cameraActive) return;
+  try {
+    const resp = await api('/api/health');
+    if (!resp.robot_connected) {
+      updateConnectionUI(false);
+      updateStreamUI(false);
+      log('检测到连接已断开', 'error');
+    }
+    if (resp.camera_active !== cameraActive) {
+      updateStreamUI(resp.camera_active);
+    }
+  } catch (e) { /* ignore */ }
+}, 10000);
+
+// ===================== 页面卸载清理 =====================
+window.addEventListener('beforeunload', () => {
+  stopStatusPolling();
+});
+
+// ===================== 初始日志 =====================
+log('管理工具已就绪，请输入连接信息并点击"连接到机器人"', 'info');
+</script>
+
+</body>
+</html>
