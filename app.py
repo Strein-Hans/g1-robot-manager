@@ -543,6 +543,245 @@ def api_arm_stop():
 
 
 # ------------------------------------------------------------
+# 路由 - 咖啡配送 API
+# ------------------------------------------------------------
+
+_coffee_state_lock = threading.Lock()
+_coffee_state = {
+    "status": "idle",       # idle | executing | completed | error | estop
+    "phase": "",            # walking_to_table | grasping | turning | delivering
+    "task_params": {},
+    "estop": False,
+    "log": []
+}
+_coffee_thread = None
+_coffee_estop_flag = False
+_coffee_start_time = 0
+
+
+def _coffee_add_log(msg):
+    with _coffee_state_lock:
+        _coffee_state["log"].append(f"[{time.strftime('%H:%M:%S')}] {msg}")
+
+
+@app.route("/api/coffee/state")
+def api_coffee_state():
+    with _coffee_state_lock:
+        import copy
+        return jsonify(copy.deepcopy(_coffee_state))
+
+
+@app.route("/api/coffee/start", methods=["POST"])
+def api_coffee_start():
+    global _coffee_thread, _coffee_estop_flag, _coffee_start_time
+    data = request.json or {}
+
+    # 校验参数
+    required = ["table_x", "table_y", "dest_x", "dest_y"]
+    for key in required:
+        if key not in data:
+            return jsonify({"ok": False, "msg": f"缺少参数: {key}"})
+    for key in required + ["table_yaw", "grasp_x", "grasp_y", "grasp_z", "dest_yaw"]:
+        if key in data:
+            try:
+                float(data[key])
+            except (ValueError, TypeError):
+                return jsonify({"ok": False, "msg": f"参数 {key} 格式错误"})
+
+    for key in ["table_x", "table_y", "dest_x", "dest_y"]:
+        if abs(float(data.get(key, 0))) > 10:
+            return jsonify({"ok": False, "msg": f"参数 {key} 超出范围 [-10, 10]"})
+
+    gz = float(data.get("grasp_z", 0.8))
+    if gz < 0.3 or gz > 1.2:
+        return jsonify({"ok": False, "msg": f"抓取高度 {gz} 超出范围 [0.3, 1.2]"})
+
+    with _coffee_state_lock:
+        if _coffee_state["status"] == "executing":
+            return jsonify({"ok": False, "msg": "配送任务正在执行中"})
+        _coffee_state["status"] = "executing"
+        _coffee_state["phase"] = "walking_to_table"
+        _coffee_state["task_params"] = data
+        _coffee_state["estop"] = False
+        _coffee_state["log"] = []
+
+    _coffee_estop_flag = False
+    _coffee_start_time = time.time()
+    _coffee_thread = threading.Thread(target=_run_coffee_delivery, args=(data,), daemon=True)
+    _coffee_thread.start()
+    _coffee_add_log("🚀 开始咖啡配送任务")
+    return jsonify({"ok": True, "msg": "开始配送"})
+
+
+@app.route("/api/coffee/estop", methods=["POST"])
+def api_coffee_estop():
+    global _coffee_estop_flag
+    _coffee_estop_flag = True
+    # 立即停止机器人移动
+    robot.execute(f"cd ~/unitree_sdk2/build/bin && {LOCO_BIN} --network_interface={DDS_IFACE} --stop_move 2>&1", timeout=5)
+    with _coffee_state_lock:
+        _coffee_state["status"] = "estop"
+        _coffee_state["phase"] = ""
+        _coffee_state["estop"] = True
+    _coffee_add_log("🔴 紧急停止已触发")
+    return jsonify({"ok": True, "msg": "紧急停止已触发"})
+
+
+@app.route("/api/coffee/reset", methods=["POST"])
+def api_coffee_reset():
+    global _coffee_estop_flag
+    with _coffee_state_lock:
+        _coffee_state["status"] = "idle"
+        _coffee_state["phase"] = ""
+        _coffee_state["estop"] = False
+        _coffee_state["log"] = []
+        _coffee_state["task_params"] = {}
+    _coffee_estop_flag = False
+    return jsonify({"ok": True, "msg": "状态已重置"})
+
+
+def _run_coffee_delivery(params):
+    global _coffee_estop_flag, _coffee_start_time
+
+    def _check_estop():
+        if _coffee_estop_flag:
+            return True
+        return False
+
+    def _loco_cmd(flag):
+        cmd = f"cd ~/unitree_sdk2/build/bin && timeout 20 {LOCO_BIN} --network_interface={DDS_IFACE} {flag} 2>&1"
+        result = robot.execute(cmd, timeout=25)
+        return result.get("success", False) and result.get("exit_code") == 0
+
+    def _get_fsm_id():
+        """查询当前机器人 FSM ID"""
+        cmd = f"cd ~/unitree_sdk2/build/bin && timeout 15 {LOCO_BIN} --network_interface={DDS_IFACE} --get_fsm_id 2>&1"
+        try:
+            result = robot.execute(cmd, timeout=20)
+            out = result.get("stdout", "")
+            for line in out.split("\n"):
+                if "fsm_id:" in line and "Processing" not in line:
+                    return int(line.split("fsm_id:")[-1].strip())
+        except Exception:
+            pass
+        return -1
+
+    def _loco_cmd_args(args_str):
+        cmd = f"cd ~/unitree_sdk2/build/bin && timeout 20 {LOCO_BIN} --network_interface={DDS_IFACE} {args_str} 2>&1"
+        result = robot.execute(cmd, timeout=25)
+        return result.get("success", False) and result.get("exit_code") == 0
+
+    # ===== 阶段一: 走向桌子 =====
+    _coffee_add_log("📍 阶段一：走向桌子")
+    if _check_estop(): return
+
+    # 查询当前 FSM，根据状态决定过渡链
+    _current_fsm = _get_fsm_id()
+    _coffee_add_log(f"  当前 FSM: {_current_fsm}")
+
+    # FSM 过渡规则：
+    #   FSM 0/1 (零力矩/阻尼)    → damp → stand_up → start
+    #   FSM 4   (锁定站立)        → 直接 start（不能回到 damp）
+    #   FSM 500/501/801 (运控)    → 已就绪，跳过所有过渡
+    if _current_fsm in (0, 1):
+        transitions = [("--damp", "阻尼"), ("--stand_up", "站立"), ("--start", "启动运控")]
+    elif _current_fsm == 4:
+        _coffee_add_log("  已在站立状态，跳过阻尼和站立")
+        transitions = [("--start", "启动运控")]
+    elif _current_fsm in (500, 501, 801, 802):
+        _coffee_add_log("  已在运控状态，跳过所有过渡")
+        transitions = []
+    else:
+        _coffee_add_log(f"  未知 FSM {_current_fsm}，使用默认过渡链")
+        transitions = [("--damp", "阻尼"), ("--stand_up", "站立"), ("--start", "启动运控")]
+
+    for flag, name in transitions:
+        if _check_estop(): return
+        _coffee_add_log(f"  {name} ...")
+        if not _loco_cmd(flag):
+            with _coffee_state_lock:
+                _coffee_state["status"] = "error"
+            _coffee_add_log(f"❌ {name} 失败")
+            return
+        time.sleep(0.8)
+
+    _loco_cmd("--balance_stand")
+    time.sleep(0.5)
+    _loco_cmd("--continous_gait=true")
+    time.sleep(0.5)
+
+    distance = ((float(params["table_x"]))**2 + (float(params["table_y"]))**2) ** 0.5
+    walk_dur = max(distance / 0.3, 2.0)
+    _coffee_add_log(f"  行走中，预计 {walk_dur:.1f}s ...")
+    _loco_cmd_args(f"--set_velocity=0.3,0.0,0.0,{walk_dur}")
+    time.sleep(walk_dur + 1.0)
+
+    if _check_estop(): return
+    _loco_cmd("--stop_move")
+    time.sleep(0.5)
+    _loco_cmd("--balance_stand")
+    _coffee_add_log("✅ 到达桌子旁")
+
+    # ===== 阶段二: 提起咖啡袋 =====
+    with _coffee_state_lock:
+        _coffee_state["phase"] = "grasping"
+    _coffee_add_log("✋ 阶段二：提起咖啡袋")
+    if _check_estop(): return
+
+    arm_cmd = f"cd ~/unitree_sdk2/build/bin && timeout 25 {ARM_BIN} -n {DDS_IFACE} -i 15 2>&1"
+    robot.execute(arm_cmd, timeout=30)
+    time.sleep(3.0)
+
+    if _check_estop(): return
+    arm_cmd2 = f"cd ~/unitree_sdk2/build/bin && timeout 25 {ARM_BIN} -n {DDS_IFACE} -i 36 2>&1"
+    robot.execute(arm_cmd2, timeout=30)
+    time.sleep(3.0)
+
+    arm_cmd3 = f"cd ~/unitree_sdk2/build/bin && timeout 25 {ARM_BIN} -n {DDS_IFACE} -i 15 2>&1"
+    robot.execute(arm_cmd3, timeout=30)
+    time.sleep(3.0)
+    _coffee_add_log("✅ 已提起咖啡袋")
+
+    # ===== 阶段三: 转身配送 =====
+    with _coffee_state_lock:
+        _coffee_state["phase"] = "turning"
+    _coffee_add_log("🔄 阶段三：转身配送")
+    if _check_estop(): return
+
+    dest_yaw = float(params.get("dest_yaw", 1.57))
+    turn_dur = max(abs(dest_yaw) / 0.5, 2.0)
+    turn_dir = 0.5 if dest_yaw > 0 else -0.5
+    _loco_cmd_args(f"--set_velocity=0.0,0.0,{turn_dir},{turn_dur}")
+    time.sleep(turn_dur + 1.0)
+
+    if _check_estop(): return
+    _loco_cmd("--stop_move")
+    time.sleep(0.5)
+
+    with _coffee_state_lock:
+        _coffee_state["phase"] = "delivering"
+    _coffee_add_log("🚶 配送中...")
+
+    dx = float(params["dest_x"]) - float(params["table_x"])
+    dy = float(params["dest_y"]) - float(params["table_y"])
+    dist2 = (dx*dx + dy*dy) ** 0.5
+    del_dur = max(dist2 / 0.3, 2.0)
+    _loco_cmd_args(f"--set_velocity=0.3,0.0,0.0,{del_dur}")
+    time.sleep(del_dur + 1.0)
+
+    if _check_estop(): return
+    _loco_cmd("--stop_move")
+    time.sleep(0.5)
+    _loco_cmd("--balance_stand")
+
+    elapsed = round(time.time() - _coffee_start_time, 1)
+    with _coffee_state_lock:
+        _coffee_state["status"] = "completed"
+        _coffee_state["phase"] = ""
+    _coffee_add_log(f"🎉 配送完成！耗时 {elapsed}s")
+
+
+# ------------------------------------------------------------
 
 def _proxy_stream(stream_name):
     """代理机器人的 MJPEG 流"""

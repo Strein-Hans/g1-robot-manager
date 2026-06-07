@@ -498,6 +498,138 @@
   .fsm-active { color: var(--green); }
   .fsm-damping { color: var(--yellow); }
   .fsm-danger { color: var(--red); }
+
+  /* ---- 咖啡配送面板 ---- */
+  #tab-coffee {
+    padding: 10px;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .coffee-main {
+    display: flex;
+    gap: 10px;
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .coffee-config {
+    width: 310px;
+    min-width: 310px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .coffee-config::-webkit-scrollbar { width: 4px; }
+  .coffee-config::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .coffee-right {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .coffee-input-group {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+  }
+  .coffee-input-group h4 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  .coffee-row {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .coffee-row label {
+    font-size: 11px;
+    color: var(--text-dim);
+    text-align: right;
+    line-height: 30px;
+    min-width: 28px;
+    margin: 0;
+  }
+  .coffee-row input {
+    flex: 1;
+    padding: 5px 8px;
+    font-size: 12px;
+    width: 55px;
+  }
+  .coffee-row input:invalid { border-color: var(--red); }
+  .coffee-row .unit {
+    font-size: 10px;
+    color: var(--text-dim);
+    line-height: 30px;
+    min-width: 20px;
+  }
+  .coffee-status-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .coffee-status-dot {
+    width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
+  }
+  .coffee-status-dot.idle { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .coffee-status-dot.executing { background: var(--yellow); box-shadow: 0 0 8px var(--yellow); animation: pulse 0.8s infinite; }
+  .coffee-status-dot.completed { background: var(--green); }
+  .coffee-status-dot.error,.coffee-status-dot.estop { background: var(--red); box-shadow: 0 0 8px var(--red); animation: pulse 0.5s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+  .coffee-status-text { font-size: 13px; font-weight: 600; }
+  .coffee-stage {
+    display: flex; gap: 4px; margin: 4px 0;
+  }
+  .coffee-stage-step {
+    flex: 1; text-align: center; padding: 8px 4px; background: var(--bg);
+    border: 1px solid var(--border); border-radius: 6px; font-size: 10px; color: var(--text-dim);
+    transition: all 0.3s;
+  }
+  .coffee-stage-step .step-num { font-size: 16px; font-weight: 700; display: block; }
+  .coffee-stage-step.active { background: #1a2a3a; border-color: var(--accent); color: var(--accent); }
+  .coffee-stage-step.active .step-num { color: var(--accent); }
+  .coffee-stage-step.done { background: #1a3520; border-color: var(--green); color: var(--green); }
+  .coffee-stage-step.done .step-num { color: var(--green); }
+  .coffee-stage-step.err { background: #351a1a; border-color: var(--red); color: var(--red); }
+  .coffee-stage-step.err .step-num { color: var(--red); }
+  .coffee-actions { display: flex; gap: 8px; }
+  .btn-coffee-start { flex: 1; padding: 12px 0; background: #238636; color: #fff; font-size: 14px; font-weight: 700; border-radius: 8px; }
+  .btn-coffee-start:hover:not(:disabled) { background: #2ea043; }
+  .btn-coffee-reset { width: 60px; font-size: 12px; }
+  .coffee-estop {
+    width: 100%; padding: 14px 0; margin-top: 4px;
+    background: #3a1a1a; border: 2px solid var(--red); color: var(--red); font-size: 15px; font-weight: 700;
+    border-radius: 8px; letter-spacing: 2px;
+  }
+  .coffee-estop:hover:not(:disabled) { background: #5a1a1a; color: #fff; box-shadow: 0 0 20px rgba(248,81,73,0.3); }
+  .coffee-estop.flash { animation: estopFlash 0.5s infinite; }
+  @keyframes estopFlash { 0%,100% { opacity: 1; } 50% { opacity: 0.4; } }
+  .coffee-cam-wrap {
+    flex: 1; background: #000; border-radius: var(--radius); overflow: hidden;
+    display: flex; align-items: center; justify-content: center; position: relative; min-height: 150px;
+  }
+  .coffee-cam-wrap img { width: 100%; height: 100%; object-fit: contain; }
+  .coffee-cam-label {
+    position: absolute; top: 8px; left: 10px; background: rgba(0,0,0,0.7);
+    color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 10px; pointer-events: none; z-index: 2;
+  }
+  .coffee-log {
+    max-height: 100px; min-height: 40px; overflow-y: auto;
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 6px 10px; font-family: 'Cascadia Code', monospace; font-size: 11px; color: var(--text-dim);
+  }
 </style>
 </head>
 <body>
@@ -600,6 +732,7 @@
     <div id="content-tabs">
       <div class="content-tab active" onclick="switchTab('camera')">相机画面</div>
       <div class="content-tab" onclick="switchTab('motion')">运动控制</div>
+      <div class="content-tab" onclick="switchTab('coffee')">咖啡配送</div>
     </div>
 
     <!-- ====== 相机画面标签页 ====== -->
@@ -869,6 +1002,85 @@
             <div class="label">FSM Mode</div>
             <div class="value" id="st-fsm-mode">--</div>
             <div class="label" id="st-fsm-mode-label" style="margin-top:4px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ====== 咖啡配送标签页 ====== -->
+    <div id="tab-coffee" class="tab-panel">
+      <div class="coffee-main">
+        <!-- 左侧: 参数配置 -->
+        <div class="coffee-config">
+          <div class="coffee-status-bar">
+            <div class="coffee-status-dot idle" id="coffeeStatusDot"></div>
+            <div>
+              <div class="coffee-status-text" id="coffeeStatusText">待机中</div>
+              <div style="font-size:11px;color:var(--text-dim)" id="coffeeElapsed"></div>
+            </div>
+          </div>
+
+          <div class="coffee-input-group">
+            <h4>📍 桌子位置</h4>
+            <div class="coffee-row">
+              <label>X</label><input type="number" id="cfTableX" value="1.5" step="0.1"><span class="unit">m</span>
+              <label>Y</label><input type="number" id="cfTableY" value="0.0" step="0.1"><span class="unit">m</span>
+              <label>Yaw</label><input type="number" id="cfTableYaw" value="0.0" step="0.1"><span class="unit">rad</span>
+            </div>
+          </div>
+
+          <div class="coffee-input-group">
+            <h4>✋ 抓取点</h4>
+            <div class="coffee-row">
+              <label>X</label><input type="number" id="cfGraspX" value="1.5" step="0.1"><span class="unit">m</span>
+              <label>Y</label><input type="number" id="cfGraspY" value="0.3" step="0.1"><span class="unit">m</span>
+              <label>Z</label><input type="number" id="cfGraspZ" value="0.8" step="0.05"><span class="unit">m</span>
+            </div>
+          </div>
+
+          <div class="coffee-input-group">
+            <h4>🎯 目的地</h4>
+            <div class="coffee-row">
+              <label>X</label><input type="number" id="cfDestX" value="3.0" step="0.1"><span class="unit">m</span>
+              <label>Y</label><input type="number" id="cfDestY" value="0.0" step="0.1"><span class="unit">m</span>
+              <label>Yaw</label><input type="number" id="cfDestYaw" value="1.57" step="0.1"><span class="unit">rad</span>
+            </div>
+          </div>
+
+          <div class="coffee-input-group">
+            <h4>💾 预存点位</h4>
+            <select id="cfPresetSelect" onchange="cfLoadPreset()" style="width:100%;margin-bottom:6px;">
+              <option value="">-- 选择预存点位 --</option>
+            </select>
+            <div class="btn-row">
+              <button class="btn-outline btn-sm" onclick="cfSavePreset()">保存当前</button>
+              <button class="btn-outline btn-sm" onclick="cfDeletePreset()" style="border-color:var(--red);color:var(--red)">删除</button>
+            </div>
+          </div>
+
+          <!-- 阶段指示 -->
+          <div class="coffee-stage" id="coffeeStage">
+            <div class="coffee-stage-step" id="cfStep1"><span class="step-num">1</span>走向桌子</div>
+            <div class="coffee-stage-step" id="cfStep2"><span class="step-num">2</span>提起咖啡袋</div>
+            <div class="coffee-stage-step" id="cfStep3"><span class="step-num">3</span>转身配送</div>
+          </div>
+
+          <div class="coffee-actions">
+            <button class="btn-coffee-start" id="btnCfStart" onclick="cfConfirmStart()">开始配送</button>
+            <button class="btn-coffee-reset btn-outline" onclick="cfReset()">复位</button>
+          </div>
+          <button class="coffee-estop" id="btnCfEstop" onclick="cfEstop()">紧急停止</button>
+        </div>
+
+        <!-- 右侧: 相机 + 日志 -->
+        <div class="coffee-right">
+          <div class="coffee-cam-wrap">
+            <div class="coffee-cam-label">配送监控 (RGB)</div>
+            <img id="coffeeCam" src="" alt="camera" style="display:none">
+            <div style="color:var(--text-dim);font-size:13px;" id="coffeeCamPh">连接机器人后显示画面</div>
+          </div>
+          <div class="coffee-log" id="coffeeLogPanel">
+            <div class="log-line info">咖啡配送面板已就绪</div>
           </div>
         </div>
       </div>
@@ -1561,6 +1773,227 @@ window.addEventListener('beforeunload', () => {
 
 // ===================== 初始日志 =====================
 log('管理工具已就绪，请输入连接信息并点击"连接到机器人"', 'info');
+
+// ===================== 咖啡配送 =====================
+let cfPollTimer = null;
+let cfElapsedTimer = null;
+let cfStartTime = 0;
+
+// 预存点位 (localStorage)
+function cfGetPresets() {
+  try { return JSON.parse(localStorage.getItem('coffee_presets') || '[]'); } catch(e) { return []; }
+}
+function cfSavePresets(arr) {
+  try { localStorage.setItem('coffee_presets', JSON.stringify(arr)); } catch(e) {}
+}
+function cfRefreshPresetSelect() {
+  const sel = document.getElementById('cfPresetSelect');
+  sel.innerHTML = '<option value="">-- 选择预存点位 --</option>';
+  cfGetPresets().forEach((p, i) => { sel.innerHTML += `<option value="${i}">${p.name}</option>`; });
+}
+function cfSavePreset() {
+  const name = prompt('点位名称 (如: 咖啡桌A):');
+  if (!name) return;
+  const p = { name };
+  ['TableX','TableY','TableYaw','GraspX','GraspY','GraspZ','DestX','DestY','DestYaw'].forEach(k => {
+    p[k] = document.getElementById('cf'+k).value;
+  });
+  const presets = cfGetPresets();
+  presets.push(p);
+  cfSavePresets(presets);
+  cfRefreshPresetSelect();
+  cfAddLog(`已保存点位: ${name}`, 'success');
+}
+function cfDeletePreset() {
+  const sel = document.getElementById('cfPresetSelect');
+  if (sel.value === '') { toast('请先选择点位', 'error'); return; }
+  const presets = cfGetPresets();
+  const p = presets[parseInt(sel.value)];
+  if (!confirm(`删除点位: ${p.name}?`)) return;
+  presets.splice(parseInt(sel.value), 1);
+  cfSavePresets(presets);
+  cfRefreshPresetSelect();
+  cfAddLog(`已删除点位: ${p.name}`, 'info');
+}
+function cfLoadPreset() {
+  const idx = document.getElementById('cfPresetSelect').value;
+  if (idx === '') return;
+  const p = cfGetPresets()[parseInt(idx)];
+  ['TableX','TableY','TableYaw','GraspX','GraspY','GraspZ','DestX','DestY','DestYaw'].forEach(k => {
+    document.getElementById('cf'+k).value = p[k];
+  });
+  cfAddLog(`已加载点位: ${p.name}`, 'info');
+}
+
+// 参数收集 & 校验
+function cfGetParams() {
+  const fields = ['cfTableX','cfTableY','cfTableYaw','cfGraspX','cfGraspY','cfGraspZ','cfDestX','cfDestY','cfDestYaw'];
+  const keyMap = { cfTableX:'table_x', cfTableY:'table_y', cfTableYaw:'table_yaw', cfGraspX:'grasp_x', cfGraspY:'grasp_y', cfGraspZ:'grasp_z', cfDestX:'dest_x', cfDestY:'dest_y', cfDestYaw:'dest_yaw' };
+  const params = {};
+  let ok = true;
+  fields.forEach(id => {
+    const el = document.getElementById(id);
+    const v = parseFloat(el.value);
+    if (isNaN(v)) { el.style.borderColor = 'var(--red)'; ok = false; }
+    else { el.style.borderColor = ''; params[keyMap[id]] = v; }
+  });
+  if (!ok) { toast('参数包含无效值', 'error'); return null; }
+  for (const [k, v] of Object.entries(params)) {
+    if (k === 'grasp_z') { if (v < 0.3 || v > 1.2) { toast('抓取高度需在 [0.3, 1.2]', 'error'); return null; } }
+    else if (k !== 'dest_yaw' && k !== 'table_yaw') { if (Math.abs(v) > 10) { toast(`${k} 超出 [-10,10]`, 'error'); return null; } }
+  }
+  return params;
+}
+
+// 开始配送
+function cfConfirmStart() {
+  const params = cfGetParams();
+  if (!params) return;
+  const summary = `桌子:(${params.table_x},${params.table_y},${params.table_yaw})\n抓取:(${params.grasp_x},${params.grasp_y},${params.grasp_z})\n目的地:(${params.dest_x},${params.dest_y},${params.dest_yaw})`;
+  if (!confirm(`确认开始咖啡配送?\n\n${summary}`)) return;
+  cfStart(params);
+}
+async function cfStart(params) {
+  const r = await api('/api/coffee/start', { method: 'POST', body: JSON.stringify(params) });
+  if (r.ok) {
+    cfAddLog('配送任务已启动', 'info');
+    document.getElementById('btnCfStart').disabled = true;
+    document.getElementById('btnCfStart').textContent = '配送中...';
+    cfStartTime = Date.now();
+    cfStartPolling();
+  } else {
+    toast(`启动失败: ${r.msg}`, 'error');
+    cfAddLog(`启动失败: ${r.msg}`, 'error');
+  }
+}
+
+// 急停
+function cfEstop() {
+  if (!confirm('⚠️ 确认紧急停止机器人?')) return;
+  api('/api/coffee/estop', { method: 'POST' });
+  document.getElementById('btnCfEstop').classList.add('flash');
+  cfAddLog('🔴 紧急停止已触发', 'error');
+  cfStopPolling();
+}
+
+// 复位
+async function cfReset() {
+  await api('/api/coffee/reset', { method: 'POST' });
+  document.getElementById('btnCfStart').disabled = false;
+  document.getElementById('btnCfStart').textContent = '开始配送';
+  document.getElementById('btnCfEstop').classList.remove('flash');
+  document.getElementById('coffeeStatusDot').className = 'coffee-status-dot idle';
+  document.getElementById('coffeeStatusText').textContent = '待机中';
+  document.getElementById('coffeeElapsed').textContent = '';
+  cfResetStageUI();
+  cfStopPolling();
+  cfAddLog('状态已复位', 'info');
+}
+
+// 阶段 UI
+function cfResetStageUI() {
+  document.querySelectorAll('.coffee-stage-step').forEach(s => s.className = 'coffee-stage-step');
+}
+function cfUpdateStage(phase, status) {
+  cfResetStageUI();
+  const map = { walking_to_table: 1, grasping: 2, turning: 3, delivering: 3 };
+  const n = map[phase] || 0;
+  for (let i = 1; i <= 3; i++) {
+    const el = document.getElementById('cfStep'+i);
+    if (i < n) el.className = 'coffee-stage-step done';
+    else if (i === n) {
+      if (status === 'completed') el.className = 'coffee-stage-step done';
+      else if (status === 'error' || status === 'estop') el.className = 'coffee-stage-step err';
+      else el.className = 'coffee-stage-step active';
+    }
+  }
+}
+
+// 日志
+function cfAddLog(msg, cls) {
+  const panel = document.getElementById('coffeeLogPanel');
+  const el = document.createElement('div');
+  el.className = `log-line ${cls || ''}`;
+  el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+  panel.appendChild(el);
+  panel.scrollTop = panel.scrollHeight;
+  while (panel.children.length > 100) panel.firstChild.remove();
+}
+
+// 轮询
+function cfStartPolling() {
+  cfStopPolling();
+  cfPollTimer = setInterval(cfPollState, 500);
+  cfElapsedTimer = setInterval(() => {
+    if (cfStartTime > 0) {
+      document.getElementById('coffeeElapsed').textContent = `已用 ${Math.round((Date.now()-cfStartTime)/1000)}s`;
+    }
+  }, 1000);
+}
+function cfStopPolling() {
+  if (cfPollTimer) { clearInterval(cfPollTimer); cfPollTimer = null; }
+  if (cfElapsedTimer) { clearInterval(cfElapsedTimer); cfElapsedTimer = null; }
+  cfStartTime = 0;
+}
+async function cfPollState() {
+  try {
+    const resp = await fetch('/api/coffee/state');
+    const s = await resp.json();
+    // 状态指示
+    const dot = document.getElementById('coffeeStatusDot');
+    const txt = document.getElementById('coffeeStatusText');
+    dot.className = 'coffee-status-dot ' + s.status;
+    const labels = { idle: '待机中', executing: '执行中', completed: '配送完成', error: '出错', estop: '紧急停止' };
+    txt.textContent = labels[s.status] || s.status;
+    if (s.phase) cfUpdateStage(s.phase, s.status);
+    // 日志
+    const logDiv = document.getElementById('coffeeLogPanel');
+    logDiv.innerHTML = (s.log || []).slice(-20).map(l => {
+      let cls = 'log-line';
+      if (l.includes('✅') || l.includes('🎉')) cls += ' success';
+      else if (l.includes('❌') || l.includes('🔴')) cls += ' error';
+      else if (l.includes('📍') || l.includes('✋') || l.includes('🔄') || l.includes('🚶') || l.includes('🚀')) cls += ' info';
+      return `<div class="${cls}">${l}</div>`;
+    }).join('');
+    logDiv.scrollTop = logDiv.scrollHeight;
+    // 自动恢复
+    if (s.status === 'completed' || s.status === 'error' || s.status === 'estop') {
+      document.getElementById('btnCfStart').disabled = false;
+      document.getElementById('btnCfStart').textContent = '开始配送';
+      if (s.status === 'estop') document.getElementById('btnCfEstop').classList.add('flash');
+      cfStopPolling();
+      if (s.status === 'completed') cfUpdateStage('delivering', 'completed');
+    }
+  } catch(e) {}
+}
+
+// Tab 切换时刷新相机
+const origSwitchTab = switchTab;
+switchTab = function(tab) {
+  origSwitchTab(tab);
+  if (tab === 'coffee' && connected) {
+    document.getElementById('coffeeCam').src = '/api/stream/color?t=' + Date.now();
+    document.getElementById('coffeeCam').style.display = 'block';
+    document.getElementById('coffeeCamPh').style.display = 'none';
+  }
+};
+// 连接/断开时更新咖啡相机
+const origUpdateConnUI2 = updateConnectionUI;
+updateConnectionUI = function(ok) {
+  origUpdateConnUI2(ok);
+  if (ok) {
+    document.getElementById('coffeeCam').src = '/api/stream/color?t=' + Date.now();
+    document.getElementById('coffeeCam').style.display = 'block';
+    document.getElementById('coffeeCamPh').style.display = 'none';
+  } else {
+    document.getElementById('coffeeCam').style.display = 'none';
+    document.getElementById('coffeeCamPh').style.display = 'flex';
+  }
+};
+
+// 初始化
+cfRefreshPresetSelect();
+cfAddLog('咖啡配送面板已就绪', 'info');
 </script>
 
 </body>
